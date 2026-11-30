@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <title>RUPP Daily Timetable</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500 selection:text-white">
+  <div class="max-w-md mx-auto px-4 pt-5 pb-14">
+
+    <!-- Top Header: Today's Day, Date & Live Time -->
+    <header class="flex items-center justify-between mb-4">
+      <div>
+        <h1 id="header-day-date" class="text-lg font-bold text-white tracking-tight">
+          Loading...
+        </h1>
+        <p id="header-live-time" class="text-sm font-medium text-indigo-400 tabular-nums">
+          --:--:--
+        </p>
+      </div>
+      <button
+        id="today-btn"
+        type="button"
+        class="hidden px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-semibold text-indigo-300 hover:bg-slate-700 active:scale-95 transition cursor-pointer"
+      >
+        Today
+      </button>
+    </header>
+
+    <!-- Minimal Day Switcher Pills -->
+    <nav aria-label="Days of week" class="mb-5">
+      <div id="day-pills" class="grid grid-cols-7 gap-1 bg-slate-900 p-1 rounded-2xl border border-slate-800">
+        <!-- Populated by JS -->
+      </div>
+    </nav>
+
+    <!-- Main "RIGHT NOW" Focus Card -->
+    <section
+      id="now-card"
+      class="rounded-3xl bg-gradient-to-br from-indigo-600 to-indigo-800 p-5 sm:p-6 shadow-xl shadow-indigo-950/50 mb-6"
+    >
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <span id="now-badge" class="text-xs font-extrabold uppercase tracking-widest text-indigo-200">
+          RIGHT NOW
+        </span>
+        <span id="now-range" class="text-xs font-semibold text-indigo-100 bg-white/15 px-2.5 py-1 rounded-lg tabular-nums">
+          --:-- – --:--
+        </span>
+      </div>
+
+      <!-- Current Activity Title -->
+      <h2 id="now-title" class="text-2xl sm:text-3xl font-extrabold text-white leading-tight mb-3">
+        --
+      </h2>
+
+      <!-- Live Countdown + Progress Bar -->
+      <div id="countdown-box" class="mb-4">
+        <div class="flex items-baseline justify-between mb-1.5">
+          <span id="now-countdown" class="text-lg sm:text-xl font-bold text-emerald-300 tabular-nums">
+            -- left
+          </span>
+          <span id="now-percent" class="text-xs font-semibold text-indigo-200 tabular-nums">
+            0%
+          </span>
+        </div>
+        <div class="w-full h-2 bg-black/25 rounded-full overflow-hidden">
+          <div
+            id="now-progress-bar"
+            class="h-full bg-emerald-400 rounded-full transition-all duration-500"
+            style="width: 0%"
+          ></div>
+        </div>
+      </div>
+
+      <!-- Single Done Button -->
+      <button
+        id="now-done-btn"
+        type="button"
+        class="w-full py-3.5 px-4 rounded-2xl bg-white text-indigo-900 font-bold text-base flex items-center justify-center gap-2.5 hover:bg-indigo-50 active:scale-[0.99] transition shadow-md cursor-pointer"
+      >
+        <span id="now-check-icon" class="w-5 h-5 rounded-md border-2 border-indigo-700 flex items-center justify-center"></span>
+        <span id="now-done-label">Done</span>
+      </button>
+
+      <!-- Next Up 1-Line Preview -->
+      <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between text-xs text-indigo-100">
+        <span id="next-up-text" class="font-medium truncate">Next: --</span>
+      </div>
+    </section>
+
+    <!-- Clean Today's Schedule List -->
+    <main>
+      <div class="flex items-center justify-between mb-2.5 px-1">
+        <h3 id="list-heading" class="text-xs font-bold uppercase tracking-wider text-slate-400">
+          Today's Schedule
+        </h3>
+        <span id="list-progress" class="text-xs font-semibold text-slate-400 tabular-nums">
+          0/0
+        </span>
+      </div>
+
+      <div id="schedule-list" class="space-y-2">
+        <!-- Populated by JS -->
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const TIMEZONE = 'Asia/Phnom_Penh';
+      const STORAGE_PREFIX = 'rupp_minimal_done_';
+
+      const DAYS = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ];
+
+      const SHORT_DAYS = {
+        Monday: 'Mon',
+        Tuesday: 'Tue',
+        Wednesday: 'Wed',
+        Thursday: 'Thu',
+        Friday: 'Fri',
+        Saturday: 'Sat',
+        Sunday: 'Sun',
+      };
+
+      const TIMETABLE = {
+        Monday: [
+          { id: 'mon-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'mon-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'mon-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'mon-4', start: '12:00', end: '15:00', title: 'English (RUPP)' },
+          { id: 'mon-5', start: '15:00', end: '17:00', title: 'Philosophy (RUPP)' },
+          { id: 'mon-6', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'mon-7', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'mon-8', start: '20:00', end: '21:30', title: 'Study: English & Philosophy' },
+          { id: 'mon-9', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'mon-10', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Tuesday: [
+          { id: 'tue-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'tue-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'tue-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'tue-4', start: '12:00', end: '13:00', title: 'Read Book (Free Period)' },
+          { id: 'tue-5', start: '13:00', end: '15:00', title: 'CTPD (RUPP)' },
+          { id: 'tue-6', start: '15:00', end: '17:00', title: 'Campus Free Time' },
+          { id: 'tue-7', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'tue-8', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'tue-9', start: '20:00', end: '21:30', title: 'Study: CTPD' },
+          { id: 'tue-10', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'tue-11', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Wednesday: [
+          { id: 'wed-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'wed-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'wed-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'wed-4', start: '12:00', end: '13:00', title: 'Campus Break' },
+          { id: 'wed-5', start: '13:00', end: '15:00', title: 'Computer Fundamentals Lecture' },
+          { id: 'wed-6', start: '15:00', end: '17:00', title: 'Computer Fundamentals Lab' },
+          { id: 'wed-7', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'wed-8', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'wed-9', start: '20:00', end: '21:30', title: 'Study: Computer Fundamentals' },
+          { id: 'wed-10', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'wed-11', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Thursday: [
+          { id: 'thu-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'thu-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'thu-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'thu-4', start: '12:00', end: '13:00', title: 'Read Book (Free Period)' },
+          { id: 'thu-5', start: '13:00', end: '16:00', title: 'Mathematics I (RUPP)' },
+          { id: 'thu-6', start: '16:00', end: '17:00', title: 'Campus Free Time' },
+          { id: 'thu-7', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'thu-8', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'thu-9', start: '20:00', end: '21:30', title: 'Study: Mathematics I' },
+          { id: 'thu-10', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'thu-11', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Friday: [
+          { id: 'fri-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'fri-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'fri-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'fri-4', start: '12:00', end: '13:00', title: 'Read Book (Free Period)' },
+          { id: 'fri-5', start: '13:00', end: '15:00', title: 'Technical Drawing Lecture' },
+          { id: 'fri-6', start: '15:00', end: '17:00', title: 'Technical Drawing Lab' },
+          { id: 'fri-7', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'fri-8', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'fri-9', start: '20:00', end: '21:30', title: 'Study: Technical Drawing' },
+          { id: 'fri-10', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'fri-11', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Saturday: [
+          { id: 'sat-1', start: '07:00', end: '08:00', title: 'Wake Up & Breakfast' },
+          { id: 'sat-2', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'sat-3', start: '10:00', end: '12:00', title: 'Shower, Lunch & Travel' },
+          { id: 'sat-4', start: '12:00', end: '14:00', title: 'Khmer Civilization (RUPP)' },
+          { id: 'sat-5', start: '14:00', end: '17:00', title: 'Physics (RUPP)' },
+          { id: 'sat-6', start: '17:30', end: '19:00', title: 'English Class' },
+          { id: 'sat-7', start: '19:00', end: '20:00', title: 'Dinner & Rest' },
+          { id: 'sat-8', start: '20:00', end: '21:30', title: 'Study: Khmer Civ & Physics' },
+          { id: 'sat-9', start: '21:30', end: '22:00', title: 'English Review' },
+          { id: 'sat-10', start: '22:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+        Sunday: [
+          { id: 'sun-1', start: '08:00', end: '10:00', title: 'Gym' },
+          { id: 'sun-2', start: '10:00', end: '12:00', title: 'Breakfast & Rest' },
+          { id: 'sun-3', start: '12:00', end: '14:00', title: 'Lunch & Free Time' },
+          { id: 'sun-4', start: '14:00', end: '16:00', title: 'Homework & Difficult Topics' },
+          { id: 'sun-5', start: '16:00', end: '17:30', title: 'Frontend Review (1.5h)' },
+          { id: 'sun-6', start: '17:30', end: '20:00', title: 'Dinner & Relax' },
+          { id: 'sun-7', start: '20:00', end: '21:00', title: 'Weekly Review & Prep' },
+          { id: 'sun-8', start: '21:00', end: '23:30', title: 'Free Time & Sleep' },
+        ],
+      };
+
+      let selectedDay = null;
+      let activeFocusId = null;
+
+      /**
+       * Get current date & time components locked to Asia/Phnom_Penh
+       */
+      function getPhnomPenhNow() {
+        const now = new Date();
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: TIMEZONE,
+          weekday: 'long',
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).formatToParts(now);
+
+        const map = {};
+        for (const p of parts) {
+          map[p.type] = p.value;
+        }
+
+        const hour24 = parseInt(map.hour, 10) % 24;
+        const minute = parseInt(map.minute, 10);
+        const second = parseInt(map.second, 10);
+
+        const dateKeyParts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: TIMEZONE,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(now);
+
+        const time12 = new Intl.DateTimeFormat('en-US', {
+          timeZone: TIMEZONE,
+          hour: 'numeric',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true,
+        }).format(now);
+
+        return {
+          dayName: map.weekday,
+          dateLabel: `${map.weekday}, ${map.month} ${map.day}`,
+          dateKey: dateKeyParts, // YYYY-MM-DD
+          time12,
+          totalSeconds: hour24 * 3600 + minute * 60 + second,
+        };
+      }
+
+      function timeToSeconds(hhmm) {
+        const [h, m] = hhmm.split(':').map(Number);
+        return h * 3600 + m * 60;
+      }
+
+      function format12Hour(hhmm) {
+        const [h24, m] = hhmm.split(':').map(Number);
+        const suffix = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+      }
+
+      function formatCountdown(secondsLeft) {
+        const safe = Math.max(0, Math.floor(secondsLeft));
+        const h = Math.floor(safe / 3600);
+        const m = Math.floor((safe % 3600) / 60);
+        const s = safe % 60;
+        if (h > 0) {
+          return `${h}h ${m}m ${String(s).padStart(2, '0')}s left`;
+        }
+        return `${m}m ${String(s).padStart(2, '0')}s left`;
+      }
+
+      function loadCompleted(dateKey) {
+        try {
+          const raw = localStorage.getItem(STORAGE_PREFIX + dateKey);
+          return raw ? JSON.parse(raw) : {};
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function saveCompleted(dateKey, map) {
+        try {
+          localStorage.setItem(STORAGE_PREFIX + dateKey, JSON.stringify(map));
+        } catch (e) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function toggleTask(taskId) {
+        const pp = getPhnomPenhNow();
+        const storageKey = selectedDay === pp.dayName ? pp.dateKey : `${pp.dateKey}_${selectedDay}`;
+        const doneMap = loadCompleted(storageKey);
+
+        if (doneMap[taskId]) {
+          delete doneMap[taskId];
+        } else {
+          doneMap[taskId] = true;
+        }
+
+        saveCompleted(storageKey, doneMap);
+        renderAll();
+      }
+
+      function renderDayPills(actualDayName) {
+        const container = document.getElementById('day-pills');
+        container.innerHTML = '';
+
+        DAYS.forEach((day) => {
+          const isSelected = day === selectedDay;
+          const isToday = day === actualDayName;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = [
+            'py-2 rounded-xl text-xs font-bold transition cursor-pointer flex flex-col items-center justify-center',
+            isSelected
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
+          ].join(' ');
+
+          btn.innerHTML = `
+            <span>${SHORT_DAYS[day]}</span>
+            <span class="mt-1 w-1 h-1 rounded-full ${
+              isToday ? (isSelected ? 'bg-emerald-300' : 'bg-indigo-400') : 'bg-transparent'
+            }"></span>
+          `;
+
+          btn.addEventListener('click', () => {
+            selectedDay = day;
+            renderAll();
+          });
+
+          container.appendChild(btn);
+        });
+      }
+
+      function renderAll() {
+        const pp = getPhnomPenhNow();
+        if (!selectedDay) {
+          selectedDay = pp.dayName;
+        }
+
+        const isToday = selectedDay === pp.dayName;
+        const storageKey = isToday ? pp.dateKey : `${pp.dateKey}_${selectedDay}`;
+        const doneMap = loadCompleted(storageKey);
+        const tasks = TIMETABLE[selectedDay] || [];
+
+        // Header
+        document.getElementById('header-day-date').textContent = pp.dateLabel;
+        document.getElementById('header-live-time').textContent = `${pp.time12} • Phnom Penh`;
+
+        const todayBtn = document.getElementById('today-btn');
+        if (isToday) {
+          todayBtn.classList.add('hidden');
+        } else {
+          todayBtn.classList.remove('hidden');
+        }
+
+        renderDayPills(pp.dayName);
+
+        // Determine Focus Task for the main card
+        let focusTask = null;
+        let nextTask = null;
+        let mode = 'active'; // 'active' | 'gap' | 'preview' | 'done_day'
+
+        if (isToday) {
+          const nowSec = pp.totalSeconds;
+          const activeIndex = tasks.findIndex(
+            (t) => nowSec >= timeToSeconds(t.start) && nowSec < timeToSeconds(t.end)
+          );
+
+          if (activeIndex !== -1) {
+            focusTask = tasks[activeIndex];
+            nextTask = tasks[activeIndex + 1] || null;
+            mode = 'active';
+          } else {
+            const upcomingIndex = tasks.findIndex((t) => nowSec < timeToSeconds(t.start));
+            if (upcomingIndex !== -1) {
+              focusTask = tasks[upcomingIndex];
+              nextTask = tasks[upcomingIndex + 1] || null;
+              mode = 'gap';
+            } else {
+              focusTask = tasks[tasks.length - 1] || null;
+              nextTask = null;
+              mode = 'done_day';
+            }
+          }
+        } else {
+          focusTask = tasks[0] || null;
+          nextTask = tasks[1] || null;
+          mode = 'preview';
+        }
+
+        activeFocusId = focusTask ? focusTask.id : null;
+
+        // Render Main Focus Card
+        const badgeEl = document.getElementById('now-badge');
+        const rangeEl = document.getElementById('now-range');
+        const titleEl = document.getElementById('now-title');
+        const countdownBox = document.getElementById('countdown-box');
+        const countdownEl = document.getElementById('now-countdown');
+        const percentEl = document.getElementById('now-percent');
+        const barEl = document.getElementById('now-progress-bar');
+        const doneBtn = document.getElementById('now-done-btn');
+        const checkIcon = document.getElementById('now-check-icon');
+        const doneLabel = document.getElementById('now-done-label');
+        const nextUpEl = document.getElementById('next-up-text');
+
+        if (focusTask) {
+          rangeEl.textContent = `${format12Hour(focusTask.start)} – ${format12Hour(focusTask.end)}`;
+          titleEl.textContent = focusTask.title;
+
+          const startSec = timeToSeconds(focusTask.start);
+          const endSec = timeToSeconds(focusTask.end);
+
+          if (mode === 'active') {
+            badgeEl.textContent = 'RIGHT NOW';
+            countdownBox.classList.remove('hidden');
+            const totalDuration = Math.max(1, endSec - startSec);
+            const elapsed = Math.max(0, pp.totalSeconds - startSec);
+            const remaining = Math.max(0, endSec - pp.totalSeconds);
+            const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
+
+            countdownEl.textContent = formatCountdown(remaining);
+            percentEl.textContent = `${pct}%`;
+            barEl.style.width = `${pct}%`;
+          } else if (mode === 'gap') {
+            badgeEl.textContent = 'UP NEXT';
+            countdownBox.classList.remove('hidden');
+            const untilStart = Math.max(0, startSec - pp.totalSeconds);
+            countdownEl.textContent = `Starts in ${formatCountdown(untilStart).replace(' left', '')}`;
+            percentEl.textContent = '';
+            barEl.style.width = '0%';
+          } else if (mode === 'done_day') {
+            badgeEl.textContent = 'SLEEP TIME';
+            countdownBox.classList.add('hidden');
+          } else {
+            badgeEl.textContent = `${selectedDay.toUpperCase()} FIRST`;
+            countdownBox.classList.add('hidden');
+          }
+
+          const isDone = !!doneMap[focusTask.id];
+          if (isDone) {
+            doneBtn.className =
+              'w-full py-3.5 px-4 rounded-2xl bg-emerald-400 text-slate-950 font-extrabold text-base flex items-center justify-center gap-2.5 active:scale-[0.99] transition shadow-md cursor-pointer';
+            checkIcon.className =
+              'w-5 h-5 rounded-md bg-slate-950 text-emerald-400 flex items-center justify-center';
+            checkIcon.innerHTML =
+              '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>';
+            doneLabel.textContent = 'Completed';
+          } else {
+            doneBtn.className =
+              'w-full py-3.5 px-4 rounded-2xl bg-white text-indigo-950 font-extrabold text-base flex items-center justify-center gap-2.5 hover:bg-indigo-50 active:scale-[0.99] transition shadow-md cursor-pointer';
+            checkIcon.className = 'w-5 h-5 rounded-md border-2 border-indigo-700';
+            checkIcon.innerHTML = '';
+            doneLabel.textContent = 'Done';
+          }
+
+          if (nextTask) {
+            nextUpEl.textContent = `Next: ${nextTask.title} • ${format12Hour(nextTask.start)}`;
+          } else {
+            nextUpEl.textContent = 'Next: Sleep by 11:30 PM';
+          }
+        }
+
+        // Render Clean Schedule List
+        document.getElementById('list-heading').textContent = isToday
+          ? "Today's Schedule"
+          : `${selectedDay}'s Schedule`;
+
+        const doneCount = tasks.filter((t) => !!doneMap[t.id]).length;
+        document.getElementById('list-progress').textContent = `${doneCount}/${tasks.length}`;
+
+        const listEl = document.getElementById('schedule-list');
+        listEl.innerHTML = '';
+
+        tasks.forEach((task) => {
+          const isDone = !!doneMap[task.id];
+          const isCurrent =
+            isToday &&
+            pp.totalSeconds >= timeToSeconds(task.start) &&
+            pp.totalSeconds < timeToSeconds(task.end);
+
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = [
+            'w-full text-left flex items-center gap-3.5 px-4 py-3.5 rounded-2xl border transition active:scale-[0.99] cursor-pointer',
+            isCurrent
+              ? 'bg-indigo-950/60 border-indigo-500/70 shadow-xs'
+              : 'bg-slate-900 border-slate-800/90 hover:border-slate-700',
+            isDone ? 'opacity-55' : '',
+          ].join(' ');
+
+          row.innerHTML = `
+            <span class="shrink-0 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition ${
+              isDone
+                ? 'bg-emerald-500 border-emerald-500 text-slate-950'
+                : isCurrent
+                ? 'border-indigo-400'
+                : 'border-slate-600'
+            }">
+              ${
+                isDone
+                  ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>'
+                  : ''
+              }
+            </span>
+
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-semibold tabular-nums ${
+                isCurrent ? 'text-indigo-300' : 'text-slate-400'
+              }">
+                ${format12Hour(task.start)} – ${format12Hour(task.end)}
+              </div>
+              <div class="text-base font-bold truncate ${
+                isDone ? 'line-through text-slate-400' : 'text-white'
+              }">
+                ${task.title}
+              </div>
+            </div>
+
+            ${
+              isCurrent
+                ? '<span class="shrink-0 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-500 text-white">Now</span>'
+                : ''
+            }
+          `;
+
+          row.addEventListener('click', () => toggleTask(task.id));
+          listEl.appendChild(row);
+        });
+      }
+
+      document.getElementById('now-done-btn').addEventListener('click', () => {
+        if (activeFocusId) {
+          toggleTask(activeFocusId);
+        }
+      });
+
+      document.getElementById('today-btn').addEventListener('click', () => {
+        selectedDay = getPhnomPenhNow().dayName;
+        renderAll();
+      });
+
+      // Start immediately and update live clock + countdown every second
+      renderAll();
+      setInterval(renderAll, 1000);
+    })();
+  </script>
+</body>
+</html>
